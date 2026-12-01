@@ -51,8 +51,10 @@ class Store:
             r = db.execute('SELECT * FROM images WHERE id=?', (image_id,)).fetchone()
         return dict(r) if r else None
 
-    def add(self, data: bytes, name: str, session: str, label=None, source='upload', prep=None, eval_group=None, basis=None):
+    def add(self, data: bytes, name: str, session: str, label=None, source='upload', prep=None, eval_group=None, basis=None, *, rotation=0):
         image = decode(data)
+        if rotation:
+            image = image.rotate(rotation, expand=True)
         digest = pixel_hash(image)
         with self.lock:
             with self.db() as db:

@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MedLock Capture</title>
+  <link rel="stylesheet" href="/static/capture.css">
+  <script type="module" src="/static/capture.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div><h1>MedLock Capture</h1><p id="camera-mode">Connecting to capture server…</p></div>
+    <div class="header-actions">
+      <a class="button secondary" href="/api/backup">Download full backup</a>
+      <button id="new-session" class="secondary" type="button">New session</button>
+    </div>
+  </header>
+  <main>
+    <label class="session-picker">Collection session
+      <select id="sessions"><option value="">Choose a session</option></select>
+    </label>
+    <p id="error" role="alert" hidden></p>
+    <p id="status" role="status" hidden></p>
+    <section class="panel" aria-labelledby="study-title">
+      <h2 id="study-title">370-trial study</h2>
+      <p id="study-progress">180 training · 160 held-out test · 30 edge cases</p>
+      <progress id="study-meter" max="370" value="0" aria-label="Study trials recorded" hidden></progress>
+      <div id="study-sessions" class="study-sessions" hidden></div>
+      <button id="quick-test" class="secondary" type="button" hidden>Open 60-trial held-out test</button>
+      <form id="study-setup">
+        <div class="fields">
+          <label>Syringe ID <input name="syringe" required maxlength="80"></label>
+          <label>Dock ID <input name="dock" required maxlength="80"></label>
+        </div>
+        <button type="submit">Start 370-trial study</button>
+      </form>
+    </section>
+    <form id="setup" class="panel">
+      <h2>Custom session</h2>
+      <div class="fields">
+        <label>Session name <input name="name" required maxlength="80"></label>
+        <label>Syringe ID <input name="syringe" required maxlength="80"></label>
+        <label>Dock ID <input name="dock" required maxlength="80"></label>
+        <label>Use
+          <select name="split">
+            <option value="train">Training</option>
+            <option value="evaluate">Held-out evaluation</option>
+          </select>
+        </label>
+        <label>Planned water fills (mL)
+          <input name="fills" value="0.5, 1.5, 2.5" required aria-describedby="fill-help">
+          <small id="fill-help">Separate fill levels with commas.</small>
+        </label>
+        <label>Preparations per fill and air condition
+          <input name="repeats" type="number" min="1" max="25" value="5" required>
+        </label>
+      </div>
+      <button type="submit">Start session</button>
+    </form>
+    <section id="collection" hidden>
+      <div class="panel summary">
+        <div>
+          <h2 id="session-title"></h2>
+          <p id="session-details"></p>
+          <p id="session-progress"></p>
+          <progress id="progress" aria-label="Preparations recorded"></progress>
+        </div>
+        <div class="header-actions">
+          <button id="reopen-last" class="secondary" type="button" hidden>Send last photo to review</button>
+          <a id="export" class="button secondary" hidden>Download session ZIP</a>
+        </div>
+      </div>
+      <div class="panel">
+        <h2 id="preparation"></h2>
+        <p id="trial-order" hidden></p>
+        <p id="condition-detail" hidden></p>
+        <p id="instructions"></p>
+        <button id="capture" type="button">Capture photo</button>
+        <details id="unable-panel" hidden>
+          <summary>Record unable trial</summary>
+          <form id="unable">
+            <div class="fields">
+              <label>What prevented the check? <input name="reason" maxlength="80" required></label>
+              <label>Measured water fill (mL), optional <input name="reference" type="number" min="0" step="any"></label>
+              <label>Measured air (mL), optional <input name="air" type="number" min="0" step="any"></label>
+            </div>
+            <button type="submit">Save unable and advance</button>
+          </form>
+        </details>
+        <div id="frame" hidden>
+          <div class="images">
+            <figure><figcaption>Camera photo, oriented for review</figcaption><img id="preview" alt="Syringe camera photo"></figure>
+            <figure><figcaption>Model crop</figcaption><img id="crop" alt="Syringe barrel crop"><p id="no-crop" hidden>No crop available.</p></figure>
+          </div>
+          <ul id="warnings" hidden></ul>
+          <form id="label">
+            <p id="prefill-note">Water and observed air start with the prompt. Confirm or correct them before saving.</p>
+            <fieldset id="observed-air">
+              <legend>Observed air</legend>
+              <label><input type="radio" name="label" value="air" required> Visible air</label>
+              <label><input type="radio" name="label" value="no_air" required> No visible air</label>
+            </fieldset>
+            <label class="reference">Measured water fill (mL), optional
+              <input name="reference" type="number" min="0" step="any" inputmode="decimal">
+            </label>
+            <label class="reference" id="air-reference" hidden>Measured air (mL), optional
+              <input name="air" type="number" min="0" step="any" inputmode="decimal">
+            </label>
+            <label id="focus-override" class="focus-override" hidden>
+              <input name="focusOverride" type="checkbox"> I can read the crop. Accept this photo despite soft focus.
+            </label>
+            <p id="label-mismatch" hidden></p>
+            <div class="actions">
+              <button id="accept" type="submit">Accept and save</button>
+              <button id="review" class="secondary" type="button">Save for review</button>
+            </div>
+          </form>
+        </div>
+      </div>
+      <details class="panel" id="heldout-results" hidden>
+        <summary>Review held-out results</summary>
+        <p id="result-status" role="status" hidden></p>
+        <p id="tally-status" role="status" hidden></p>
+        <div id="result-tally" hidden>
+          <dl class="result-values">
+            <div><dt>Demo pass rate</dt><dd id="tally-demo-rate"></dd><small id="tally-demo-count"></small></div>
+            <div><dt>Visible-air accuracy</dt><dd id="tally-accuracy"></dd><small id="tally-correct"></small></div>
+            <div><dt id="tally-benchmark-label">Bubble detection</dt><dd id="tally-benchmark-rate"></dd><small id="tally-benchmark-count"></small></div>
+            <div><dt>Missed air</dt><dd id="tally-missed"></dd><small id="tally-missed-rate"></small></div>
+            <div><dt>False air flags</dt><dd id="tally-false"></dd><small id="tally-false-rate"></small></div>
+            <div><dt>Unable</dt><dd id="tally-unable"></dd></div>
+          </dl>
+          <small id="tally-note"></small>
+        </div>
+        <div id="result-review" hidden>
+          <div class="result-navigation">
+            <label>Saved trial <select id="result-trial"></select></label>
+            <div class="header-actions">
+              <button type="button" class="secondary" id="result-prev">Previous</button>
+              <button type="button" class="secondary" id="result-next">Next</button>
+            </div>
+          </div>
+          <dl class="result-values">
+            <div><dt>Planned preparation</dt><dd id="result-plan"></dd></div>
+            <div><dt>Actual label</dt><dd id="result-actual"></dd><small id="result-reference"></small></div>
+            <div><dt>Predicted label</dt><dd id="result-prediction"></dd><small id="result-score"></small></div>
+          </dl>
+          <p id="result-reason" hidden></p>
+          <p id="result-focus-override" hidden></p>
+          <div class="images" id="result-images" hidden>
+            <figure><figcaption>Saved camera photo</figcaption><img id="result-photo" alt="Saved syringe photo"></figure>
+            <figure id="result-crop-frame"><figcaption>Model crop</figcaption><img id="result-crop" alt="Saved model crop"></figure>
+          </div>
+          <p id="result-model"></p>
+        </div>
+      </details>
+      <details class="panel" id="remaining-panel">
+        <summary>Remaining by fill and condition</summary>
+        <table>
+          <thead><tr><th scope="col">Water fill</th><th scope="col">Condition</th><th scope="col">Remaining</th></tr></thead>
+          <tbody id="remaining-rows"></tbody>
+        </table>
+      </details>
+    </section>
+  </main>
+</body>
+</html>

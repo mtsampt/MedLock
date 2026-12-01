@@ -22,6 +22,7 @@ def test_bundle_is_self_contained_offline_and_training_free(tmp_path):
         assert check.returncode==0,check.stderr
     assert (out/'docs/BENCH_TRIALS.md').is_file()
     assert not (out/'medlock_lab/model.py').exists()
+    assert not (out/'dev_capture').exists()
     script='''
 import json,sys
 from pathlib import Path

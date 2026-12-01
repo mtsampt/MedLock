@@ -97,7 +97,7 @@ def evaluate(x,y,rows):
         'air_recall':round(float(tp/(tp+fn)),4) if tp+fn else None,
         'missed_air':int(fn),'false_air':int(fp),
         'matrix':{'true_no_air':int(tn),'false_air':int(fp),'missed_air':int(fn),'true_air':int(tp)},
-        'folds':folds,'warning':'Exploratory grouped check. Not a validated independent test; no Pi-camera data.',
+        'folds':folds,'warning':'Exploratory grouped check on development data. Independent bench testing is still required.',
         'predictions':[{'id':r['id'],'actual':r['label'],'prediction':('air' if p else 'no_air') if p>=0 else None} for r,p in zip(rows,predictions)]}
 
 
@@ -141,7 +141,10 @@ def train(store, progress=lambda p,m: None):
         'preprocess_version':PREPROCESS_VERSION,'evaluation':evaluation,
         'seconds':round(time.time()-started,2),'parameters':parameters,
         'threshold':.5,'export':'model_cpu.pt',
-        'limitations':['27-image, single-session pilot at initialization.','Scores are uncalibrated model outputs, not safety probabilities.','Supports similar portrait, tip-down syringe images.','Not tested on Raspberry Pi or final device camera.']}
+        'limitations':['Grouped scores use development sessions. Independent evaluation uses a separate dataset.',
+                       'Scores are uncalibrated model outputs.',
+                       'Supports similar portrait, tip-down syringe images.',
+                       'Training and laptop export do not establish live device performance.']}
     (folder/'report.json').write_text(json.dumps(metadata,indent=2))
     store.activate(metadata)
     progress(100,'Model ready')

@@ -39,6 +39,44 @@ def test_preprocessing_preserves_air_region_and_rejects_non_photo():
     with pytest.raises(ImageProblem): clean(Image.new('RGB',(600,800),'white'))
 
 
+def test_preprocessing_separates_stopper_from_dark_dock_rail():
+    image = Image.new('RGB', (600, 800), '#dddddd')
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((427, 150, 437, 665), fill='#5f5f5f')
+    with pytest.raises(ImageProblem, match='Cannot locate'):
+        clean(image)
+
+    draw.rectangle((320, 330, 432, 400), fill='#272727')
+    draw.rectangle((321, 407, 420, 741), outline='#555555', width=3)
+    draw.ellipse((358, 684, 391, 719), outline='#444444', width=3)
+    crop, quality = clean(image)
+    assert crop.size == (224, 224)
+    assert quality['stopper_locator'] == 'dock-rail'
+    left, top, right, bottom = quality['crop_box']
+    assert left <= 320 and right >= 420
+    assert abs(top - 400) <= 5 and bottom >= 741
+    assert quality['warnings'] == []
+
+
+def test_preprocessing_recovers_stopper_when_the_dock_rail_is_lighter():
+    image = Image.new('RGB', (600, 800), '#dedede')
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((438, 130, 457, 715), fill='#6a6a6a')
+    draw.rectangle((414, 288, 420, 342), fill='#4c4c4c')
+    with pytest.raises(ImageProblem, match='Cannot locate'):
+        clean(image)
+
+    draw.rectangle((322, 332, 440, 402), fill='#272727')
+    draw.rectangle((323, 408, 430, 739), outline='#888888', width=3)
+    draw.ellipse((358, 685, 391, 719), outline='#444444', width=3)
+    _, quality = clean(image)
+    assert quality['stopper_locator'] == 'dock-rail'
+    assert quality['stopper_box'] == [322, 332, 119, 71]
+    left, top, right, bottom = quality['crop_box']
+    assert left <= 322 and right >= 430
+    assert 395 <= top <= 405 and bottom >= 739
+
+
 def test_duplicate_manual_labels_and_revision_tracking(tmp_path):
     s,a,b=trained_store(tmp_path)
     _,duplicate=s.add(photo(True),'different-name.png','s2')

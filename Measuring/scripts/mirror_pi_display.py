@@ -144,7 +144,12 @@ def parse_args(argv=None):
     parser.add_argument('--take-over',action='store_true',help='Temporarily stop the exact home-screen script')
     parser.add_argument('--service-mode',action='store_true',help='Own the backend and leave home-screen restart to the boot manager')
     parser.add_argument('--rotation',type=int,choices=[0,90,180,270],default=90)
+    parser.add_argument('--bundle',type=Path,default=ROOT/'outputs/pi-bundle')
     parser.add_argument('--replay',action='store_true',help='Use saved photos if this command starts the app')
+    parser.add_argument('--seat-pin',type=int,help='Confirmed BCM seat sensor input for live capture')
+    parser.add_argument('--manual-seating',action='store_true',help='Water-only bench demo with live camera and manual seating')
+    parser.add_argument('--seat-active',choices=['high','low'],default='high')
+    parser.add_argument('--seat-pull',choices=['external','up','down'],default='external')
     group=parser.add_mutually_exclusive_group()
     group.add_argument('--touch-device',type=Path,help='Confirmed ADS7846/XPT2046 /dev/input/eventX')
     group.add_argument('--spi-touch',action='store_true',help='REV B XPT2046 on SPI0.1; IRQ not connected')
@@ -163,6 +168,15 @@ def parse_args(argv=None):
     args=parser.parse_args(argv)
     args.knob=args.knob or not (args.no_knob or args.touch_device or args.spi_touch)
     if args.calibrate_touch and not args.spi_touch:parser.error('--calibrate-touch requires --spi-touch')
+    if args.replay and args.seat_pin is not None:parser.error('--replay cannot use a physical seat pin')
+    if args.manual_seating and (args.replay or args.seat_pin is not None):
+        parser.error('--manual-seating requires a live camera without a seat pin')
+    if args.seat_pin is not None:
+        reserved = {18, 22, 7, 8, 9, 10, 11}
+        if args.knob:
+            reserved.update((args.knob_a, args.knob_b, args.knob_button))
+        if not 0 <= args.seat_pin <= 27 or args.seat_pin in reserved:
+            parser.error('--seat-pin must be a free BCM pin')
     return args
 
 
@@ -185,9 +199,14 @@ def main():
                 raise RuntimeError('Another backend is using port 8767. Stop it before starting the boot service.')
         except (URLError,TimeoutError):
             if not args.start_app:raise RuntimeError('Start Step 4/5 first, or add --start-app.')
-            command=[sys.executable,'-m','medlock_device','--bundle','outputs/pi-bundle',
+            command=[sys.executable,'-m','medlock_device','--bundle',str(args.bundle.resolve()),
                      '--rotation',str(0 if args.replay else args.rotation)]
             if args.replay:command += ['--replay','outputs/medlock-pilot-2026-10-21/images']
+            elif args.manual_seating:command += ['--manual-seating']
+            else:
+                if args.seat_pin is None:
+                    raise RuntimeError('Live capture requires the confirmed --seat-pin.')
+                command += ['--seat-pin',str(args.seat_pin),'--seat-active',args.seat_active,'--seat-pull',args.seat_pull]
             backend=subprocess.Popen(command,cwd=ROOT,start_new_session=True)
             deadline=time.monotonic()+60
             while True:

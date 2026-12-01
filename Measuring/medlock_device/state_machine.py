@@ -99,11 +99,20 @@ class Session:
     def snapshot(self):
         with self.lock:
             self._freshness()
+            focus = self.focus_action
+            if focus is None and not self.help_open:
+                if self.screen == 'supplies' and not self.missing:
+                    focus = 'confirm'
+                elif self.screen == 'prep':
+                    focus = 'next'
+                elif self.screen == 'check':
+                    focus = 'capture'
             return deepcopy(dict(session_id=self.id, revision=self.revision, screen=self.screen,
                                  supply_index=self.supply_index, prep_index=self.prep_index,
                                  confirmed=self.confirmed, missing=self.missing, help_open=self.help_open,
-                                 seated=self.seated, simulated=self.station.simulated, focus_action=self.focus_action,
+                                 seated=self.seated, simulated=self.station.simulated, focus_action=focus,
                                  hardware_seat=self.station.seat is not None,
+                                 manual_seating=self.station.manual_seating,
                                  busy=self.worker is not None and self.worker.is_alive(),
                                  result=self.result, check_id=self.check_id,
                                  protocol=self.protocol,
@@ -123,6 +132,7 @@ class Session:
             if action in {'help', 'close_help'}:
                 self._log(action)
                 self.help_open = action == 'help'
+                self.focus_action = None
                 self.revision += 1
                 return self.snapshot()
             if self.help_open:
@@ -215,10 +225,10 @@ class Session:
             self.revision += 1
 
     def _verdict(self, measurement):
-        result = dict(measurement, verdict='unable', reason_code='acquisition_failed', reason=measurement.get('message', 'Check incomplete.'), action='Correct the issue and check again.')
+        result = dict(measurement, verdict='unable', reason_code='acquisition_failed',
+                      reason='The syringe check could not be completed. Check the setup and try again.',
+                      action='Check the setup and try again.')
         if measurement.get('state') not in {'air_detected', 'no_air_detected'}:
-            if len(result['reason']) > 120:
-                result['reason'] = 'The station could not verify this check. See the device log.'
             return result
         if measurement.get('air_detected') is True:
             result.update(verdict='fix', reason_code='air_detected', reason='Visible air detected.', action='Follow the agreed bench correction procedure, then recheck.')
@@ -245,14 +255,15 @@ class Session:
                 raise FlowError('Unknown encoder event.', 400)
             if not choices:
                 return
-            if event == 'press' and self.focus_action in choices:
-                self.action(self.focus_action, state['session_id'], state['revision'])
+            focus = state['focus_action']
+            if event == 'press' and focus in choices:
+                self.action(focus, state['session_id'], state['revision'])
                 return
-            if self.focus_action not in choices:
+            if focus not in choices:
                 # First press highlights the primary control; a second press activates.
                 self.focus_action = choices[-1] if event == 'press' else choices[0]
             else:
-                index = choices.index(self.focus_action)
+                index = choices.index(focus)
                 self.focus_action = choices[(index + (1 if event == 'next' else -1)) % len(choices)]
             self.revision += 1
 

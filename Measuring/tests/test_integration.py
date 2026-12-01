@@ -82,9 +82,11 @@ def test_existing_lcd_bridge_drives_guided_flow_and_capture(flow, monkeypatch):
     def state():
         return bridge.read_state('http://localhost/api/state')
 
-    def press(action):
+    def press(action, *, default=False):
         visible = state()
         nav.sync(visible)
+        if default:
+            assert nav.selected == action
         for _ in range(len(visible['buttons'])):
             if nav.selected == action:
                 break
@@ -104,10 +106,12 @@ def test_existing_lcd_bridge_drives_guided_flow_and_capture(flow, monkeypatch):
     bridge.forward_tap('http://localhost/api/action', displayed, button['x'] + 5, button['y'] + 5)
     assert state()['screen'] == 'supplies' and state()['supply_index'] == 0
     for _ in flow.protocol['supplies']:
-        press('confirm')
+        press('confirm', default=True)
     for _ in flow.protocol['prep_steps']:
-        press('next')
+        press('next', default=True)
     assert state()['screen'] == 'check'
+    nav.sync(state())
+    assert nav.selected == 'capture'
     press('seat')
     press('capture')
     flow.worker.join(3)
@@ -336,7 +340,7 @@ def test_optional_raw_capture_archive_preserves_original_bytes(flow,tmp_path):
     assert result['source_sha256']==hashlib.sha256(data).hexdigest()
 
 
-def test_storage_failure_after_measurement_is_not_presented_as_missing_volume(flow):
+def test_storage_failure_after_measurement_is_presented_as_retry(flow):
     from medlock_device.touchscreen import view
     ready(flow);act(flow,'seat')
     original=flow.station.camera.capture
@@ -346,8 +350,8 @@ def test_storage_failure_after_measurement_is_not_presented_as_missing_volume(fl
     flow.station.camera.capture=capture
     state=checked(flow)
     assert state['result']['verdict']=='unable' and state['result']['reason_code']=='storage_unavailable'
-    assert 'Unable to verify' in view(state)['title']
-    assert 'storage' in view(state)['detail']
+    assert view(state)['title'] == 'Couldn’t complete check'
+    assert view(state)['detail'] == 'Check the setup and try again.'
 
 
 def test_measuring_screen_shares_guided_progress_check_and_result(flow, tmp_path):
@@ -380,6 +384,9 @@ def test_measuring_screen_shares_guided_progress_check_and_result(flow, tmp_path
     assert result['screen'] == guided['screen'] == 'result'
     assert result['check_id'] == guided['check_id']
     assert result['result'] == guided['result']
+    from medlock_device.touchscreen import TONES, view
+    assert result['result_summary'] == view(guided)['title'] == 'Syringe air check passed'
+    assert view(guided)['tone'] == TONES['pass'][0]
     assert client.post('/api/check', json=payload).status_code == 409
     for query in ['', '?details=1']:
         frame = client.get('/api/touch/frame' + query)

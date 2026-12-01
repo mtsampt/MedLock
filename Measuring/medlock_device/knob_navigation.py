@@ -9,6 +9,13 @@ from .touchscreen import focus_ring
 
 _VISIBLE = object()
 
+def _page(state):
+    if state is None:
+        return None
+    return tuple(state.get(field) for field in (
+        'session_id', 'screen', 'supply_index', 'prep_index', 'missing', 'help_open',
+    ))
+
 
 def load_knob():
     path = Path(__file__).resolve().parents[2]/'medlock-ui/pi/knob.py'
@@ -39,12 +46,19 @@ class KnobNavigation:
             try:self.events.put_nowait((action,state['revision']))
             except queue.Full:pass
 
-    def sync(self,state):
-        self.state = state
+    def _selection_for(self, state):
         buttons = [] if state is None else state['buttons']
-        if self.selected not in {b['action'] for b in buttons}:
-            default = next((b for b in buttons if b['action']!='help'),None)
-            self.selected = (default or (buttons[0] if buttons else {})).get('action')
+        if not buttons:
+            return None
+        choices = [button['action'] for button in buttons]
+        if _page(self.state) == _page(state) and self.selected in choices:
+            return self.selected
+        default = state.get('focus_action')
+        return default if default in choices else next((action for action in choices if action != 'help'), choices[0])
+
+    def sync(self,state):
+        self.selected = self._selection_for(state)
+        self.state = state
 
     def read(self):
         """Apply queued rotation; return selected button + revision on press."""
@@ -65,10 +79,7 @@ class KnobNavigation:
         if state is _VISIBLE:state=self.state
         image = frame.copy()
         if state is not None:
-            actions={b['action'] for b in state['buttons']}
-            default=next((b for b in state['buttons'] if b['action']!='help'),None)
-            default=default or (state['buttons'][0] if state['buttons'] else {})
-            selected=self.selected if self.selected in actions else default.get('action')
+            selected = self._selection_for(state)
             for button in state['buttons']:
                 if button['action']==selected:
                     focus_ring(ImageDraw.Draw(image),button)

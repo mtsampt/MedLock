@@ -8,7 +8,7 @@ FONTS = Path(__file__).parent / 'fonts'
 # Same tokens as medlock-ui/src/styles.css, so the LCD matches the patient UI design.
 SURFACE, SURFACE_2, INK, INK_SOFT, LINE = '#ffffff', '#f2f4f8', '#1c2434', '#5b6678', '#dde2ea'
 ACCENT, ACCENT_SOFT = '#2f5bd3', '#eaf0fd'
-TONES = {'pass': ('#2e7d4f', '#e6f3ec', '✓'), 'fix': ('#b26a00', '#fdf1df', '!'), 'unable': ('#5a6472', '#eceef1', '?')}
+TONES = {'pass': ('#2e7d4f', '#e6f3ec', '✓'), 'fix': ('#b26a00', '#fdf1df', '!'), 'unable': ('#5a6472', '#eceef1', '↻')}
 RADIUS, PAD_X, FOOTER_Y = 14, 10, HEIGHT - 6 - 48
 HELP_X, HELP_W = WIDTH - PAD_X - 84, 84
 SECONDARY = {'help', 'back', 'reset', 'seat', 'missing'}
@@ -35,16 +35,27 @@ def focus_ring(draw, button):
                            outline=colour, width=3)
 
 
+def result_display(result):
+    verdict = result.get('verdict')
+    if verdict == 'pass' or (result.get('reason_code') == 'volume_unverified' and result.get('air_detected') is False):
+        return 'pass', 'Syringe air check passed', 'No visible air detected.'
+    if verdict == 'fix':
+        if result.get('air_detected') is True:
+            return 'fix', 'Visible air detected', 'Check the syringe and try again.'
+        return 'fix', 'Needs adjustment', 'Check the syringe and try again.'
+    return 'unable', 'Couldn’t complete check', 'Check the setup and try again.'
+
+
 def view(state):
     """Presentation only; every action is validated by Session."""
     screen, protocol = state['screen'], state['protocol']
     title, detail, actions = '', '', []
     tone = '#2b567c'
     if state['help_open']:
-        title, detail = 'Station help', 'Keep the full barrel visible and still. Volume needs calibration. Bench prototype only.'
+        title, detail = 'Station help', 'Keep the full syringe barrel visible and still. The camera check reports visible air.'
         actions = [('reset', 'Reset flow'), ('close_help', 'Back')]
     elif screen == 'start':
-        title, detail = protocol['medication'], 'Bench preparation flow. Camera results are experimental.'
+        title, detail = protocol['medication'], 'Confirm your supplies, prepare, then check the syringe.'
         actions = [('begin', 'Begin')]
     elif screen == 'supplies':
         item = protocol['supplies'][state['supply_index']]
@@ -57,39 +68,30 @@ def view(state):
         detail = prep['detail'] + (' ' + prep['warning'] if prep.get('warning') else '')
         actions = [('back', 'Back'), ('next', 'Done, next')]
     elif screen == 'check':
-        title = 'Place syringe in dock'
-        detail = 'Keep the full barrel visible and hold still.'
+        title = 'Check your syringe'
+        detail = 'Keep the full syringe barrel visible and hold it still.'
         if state['simulated']:
-            detail = 'Seated in simulation. Uses a saved photo.' if state['seated'] else 'Tap Seat to simulate the dock sensor.'
-            actions = [('seat', 'Unseat' if state['seated'] else 'Seat (demo)'), ('capture', 'Check syringe')]
+            actions = [('seat', 'Clear sample' if state['seated'] else 'Use sample'), ('capture', 'Check syringe')]
         else:
-            if not state['hardware_seat']:
-                detail = 'Seat sensor unavailable. Configure hardware before checking.'
             actions = [('back', 'Back'), ('capture', 'Check syringe')]
     elif screen == 'checking':
         title, detail = 'Checking syringe…', 'Keep the syringe still. Camera and inference are running.'
     elif screen == 'result':
         result = state['result']
-        if result['verdict'] == 'pass':
-            title, detail, tone = 'Bench checks passed', 'Experimental result; not injection clearance.', '#2c774c'
-            actions = [('reset', 'Reset'), ('complete', 'Continue')]
-        else:
-            title = 'Visible air detected' if result.get('air_detected') is True and result['verdict'] == 'fix' else 'No visible air' if result.get('reason_code') == 'volume_unverified' else 'Needs adjustment' if result['verdict'] == 'fix' else 'Unable to verify'
-            detail = 'Volume not verified.' if result.get('reason_code') == 'volume_unverified' else result['reason']
-            tone = '#a56b14'
-            actions = [('reset', 'Reset'), ('retry', 'Check again')]
+        outcome, title, detail = result_display(result)
+        tone = TONES[outcome][0]
+        actions = [('reset', 'Reset'), ('complete', 'Continue')] if result['verdict'] == 'pass' else [
+            ('reset', 'Reset'), ('retry', 'Check again'),
+        ]
     elif screen == 'done':
-        title, detail = 'Bench check recorded', 'This prototype result does not authorize an injection.'
+        title = 'Check recorded'
         actions = [('reset', 'Finish')]
-    if screen == 'result' and not state['help_open']:
-        title = ('✓ ' if state['result']['verdict'] == 'pass' else '! ' if state['result']['verdict'] == 'fix' else '? ') + title
     buttons = []
     if not state['help_open']:
         buttons.append(dict(action='help', label='? Help', x=HELP_X, y=6, width=HELP_W, height=44, primary=False))
     question = screen == 'supplies' and not state['missing'] and not state['help_open']
     if question:
         # No / Yes are the big choice buttons in the body; Back sits in the footer like the other screens.
-        # Knob order stays Back, No, Yes, so the first press lands on Yes.
         buttons.append(dict(action='back', label='Back', x=PAD_X, y=FOOTER_Y, width=104, height=48, primary=False))
         half = (WIDTH - 2 * PAD_X - 10) // 2
         for index, (action, label) in enumerate(actions):
@@ -218,19 +220,17 @@ def render(state):
                                    outline=TONES['fix'][0], width=2)
             draw.text((PAD_X + 10, top + 17), warning, font=face, fill=TONES['fix'][0], anchor='lm')
     elif screen == 'result':
-        result = state['result']
-        tone = 'pass' if result['verdict'] == 'pass' else 'fix' if result['verdict'] == 'fix' else 'unable'
+        tone, heading, detail = result_display(state['result'])
         color, background, symbol = TONES[tone]
-        heading = state['title'][2:] if state['title'][:2] in {'✓ ', '! ', '? '} else state['title']
         draw.rounded_rectangle((PAD_X, 50, WIDTH - PAD_X, FOOTER_Y - 8), radius=RADIUS, fill=background,
                                outline=color, width=2)
         draw.ellipse((PAD_X + 10, 60, PAD_X + 54, 104), fill=color)
-        draw.text((PAD_X + 32, 82), symbol, font=symbol_font(26) if symbol == '✓' else font(26, True),
+        draw.text((PAD_X + 32, 82), symbol, font=symbol_font(26),
                   fill='white', anchor='mm')
         hx = PAD_X + 64
         lines(heading, hx, 60, size=20, color=INK, bold=True, width=WIDTH - PAD_X - 10 - hx, max_lines=2,
               spacing=24, bottom=110)
-        lines(state['detail'], PAD_X + 10, 112, size=16, color=color if tone == 'fix' else INK, bold=True,
+        lines(detail, PAD_X + 10, 112, size=16, color=color if tone == 'fix' else INK, bold=True,
               width=WIDTH - 2 * PAD_X - 20, max_lines=3, bottom=FOOTER_Y - 12, spacing=21)
     elif screen == 'checking':
         y = title('Checking your syringe…')
@@ -241,7 +241,8 @@ def render(state):
         y = title(state['title'])
         lines(state['detail'], PAD_X, y + 4, bottom=FOOTER_Y - 24 if screen in {'start', 'check'} else FOOTER_Y - 6)
     if not state['help_open'] and screen in {'start', 'check', 'checking'}:
-        draw.text((PAD_X, FOOTER_Y - 20), 'Photo replay · bench prototype' if state['simulated'] else 'Hardware · bench prototype',
+        if state['simulated']:
+            draw.text((PAD_X, FOOTER_Y - 20), 'Photo replay',
                   font=font(13), fill=INK_SOFT)
 
     for button in state['buttons']:

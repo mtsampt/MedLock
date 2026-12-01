@@ -1,5 +1,5 @@
 {
-  "medication": "Pregnyl preparation — bench prototype",
+  "medication": "Pregnyl preparation",
   "prototype": true,
   "target_volume_ml": null,
   "tolerance_ml": null,
@@ -12,9 +12,9 @@
   ],
   "prep_steps": [
     {"id": "wipe", "title": "Wipe both vial tops", "detail": "Use one alcohol wipe for each vial. Let them dry."},
-    {"id": "draw-diluent", "title": "Draw the configured diluent", "detail": "Bench flow only. A verified target volume has not been configured."},
-    {"id": "inject-powder", "title": "Transfer diluent to the powder vial", "detail": "Prototype preparation step. Confirm the intended protocol before hardware trials."},
+    {"id": "draw-diluent", "title": "Draw the diluent", "detail": "Use the volume specified in your preparation instructions."},
+    {"id": "inject-powder", "title": "Transfer diluent to the powder vial", "detail": "Follow your preparation instructions for this step."},
     {"id": "swirl", "title": "Swirl gently to dissolve", "detail": "Inspect the liquid for undissolved material.", "warning": "Do not shake the vial."},
-    {"id": "draw-dose", "title": "Draw the configured amount", "detail": "Use the agreed bench protocol. This software does not prescribe a dose."}
+    {"id": "draw-dose", "title": "Draw the specified amount", "detail": "Use the amount specified in your preparation instructions."}
   ]
 }

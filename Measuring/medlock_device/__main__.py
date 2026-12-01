@@ -28,6 +28,7 @@ def main():
     p.add_argument('--log', type=Path, default=root/'runtime/device-events.jsonl')
     p.add_argument('--hardware-profile', choices=['rev0'], help='Report Rev0: seat GPIO17 HIGH, backlight GPIO18')
     p.add_argument('--seat-pin', type=int, help='BCM input; Rev0 optical seat is GPIO17, active HIGH')
+    p.add_argument('--manual-seating', action='store_true', help='Live camera air check for the water-only bench demo')
     p.add_argument('--seat-active', choices=['high', 'low'], default='high')
     p.add_argument('--seat-pull', choices=['external', 'up', 'down'], default='external')
     p.add_argument('--light-pin', type=int, help='BCM output, active-high driver input; never power LEDs directly')
@@ -53,6 +54,8 @@ def main():
         args.seat_pin, args.light_pin = 17, 18
     if args.replay and (args.seat_pin is not None or args.light_pin is not None):
         p.error('Photo replay does not use GPIO. Omit the pin arguments.')
+    if args.manual_seating and (args.replay or args.seat_pin is not None or args.volume_calibration):
+        p.error('--manual-seating requires a live camera and an air-only check without a seat pin.')
     if any(pin is not None and not 0 <= pin <= 27 for pin in (args.seat_pin, args.light_pin)):
         p.error('Seat/light pins must use BCM numbers 0–27.')
     controlled = [pin for pin in [args.seat_pin, args.light_pin, *encoder_pins] if pin is not None]
@@ -74,8 +77,8 @@ def main():
         target, tolerance = protocol.get('target_volume_ml'), protocol.get('tolerance_ml')
         if tolerance is not None and (tolerance < c['max_error_ml'] or not c['volume_range_ml'][0] <= target - tolerance < target + tolerance <= c['volume_range_ml'][1]):
             p.error('Target/tolerance must fit inside calibrated range and tolerance must cover calibration error.')
-    if not args.replay and args.seat_pin is None:
-        p.error('Hardware mode requires --seat-pin. Use --replay for simulated seating.')
+    if not args.replay and args.seat_pin is None and not args.manual_seating:
+        p.error('Hardware mode requires --seat-pin or an explicit --manual-seating bench demo.')
     seat = light = session = server = encoder = None
     encoder_thread = thread = None
     server_failed = threading.Event()
@@ -92,7 +95,8 @@ def main():
                 light = OutputDevice(args.light_pin, active_high=True, initial_value=False)
         station = Station(Engine(args.bundle, args.threads),
                           ReplayCamera(args.replay) if args.replay else PiCamera(),
-                          args.log, args.rotation, seat, light, volume, args.capture_dir)
+                          args.log, args.rotation, seat, light, volume, args.capture_dir,
+                          manual_seating=args.manual_seating)
         session = Session(station, protocol)
         if args.encoder_a is not None:
             from .encoder import EncoderInput

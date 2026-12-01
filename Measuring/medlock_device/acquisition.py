@@ -9,16 +9,20 @@ import threading
 import time
 from pathlib import Path
 
-from medlock_lab.imaging import ImageProblem, clean, decode
+from medlock_lab.imaging import ImageProblem, SOFT_FOCUS_WARNING, clean, decode
 from .measurement import Measurement
 
 
 class Acquisition:
-    def __init__(self, engine, camera, log_path, rotation=0, seat=None, light=None, volume=None, capture_dir=None):
+    def __init__(self, engine, camera, log_path, rotation=0, seat=None, light=None, volume=None, capture_dir=None,
+                 *, manual_seating=False):
         self.engine, self.camera = engine, camera
         self.log_path = Path(log_path)
         self.log_path.parent.mkdir(parents=True, exist_ok=True)
         self.rotation, self.seat, self.light, self.volume = rotation, seat, light, volume
+        if manual_seating and (self.simulated or seat is not None or volume is not None):
+            raise ValueError('Manual bench seating requires a live camera and an air-only check.')
+        self.manual_seating = manual_seating
         self.lock = threading.Lock()
         self.preview = None
         self.result = {'state': 'waiting', 'message': 'Seat the syringe, then capture.'}
@@ -45,6 +49,8 @@ class Acquisition:
         result = Measurement(rotation=self.rotation, mode=self.camera.mode, session_id=session_id, check_id=check_id,
                              seat_mode='GPIO' if self.seat is not None else ('simulation' if self.simulated else 'unavailable'),
                              model_version=self.engine.metadata['version'])
+        if self.manual_seating:
+            result.seat_mode = 'manual bench seating'
         calibration = getattr(self.volume, 'calibration', {})
         result.calibration_version = getattr(self.volume, 'version', None)
         result.syringe_profile = calibration.get('syringe_id')
@@ -56,10 +62,11 @@ class Acquisition:
             if self.closed:
                 raise ImageProblem('Station is shutting down.')
             result.syringe_seated = self.read_seat(simulated_seated)
-            if result.syringe_seated is not True:
+            if result.syringe_seated is not True and not self.manual_seating:
                 raise ImageProblem('Seat sensor unavailable.' if result.syringe_seated is None else 'Syringe is not seated. Previous result cleared.')
             result.seat_generation = getattr(self.seat, 'generation', None)
-            seated_at = getattr(self.seat, 'seated_at', started) if self.seat is not None else started
+            if result.syringe_seated is True:
+                seated_at = getattr(self.seat, 'seated_at', started) if self.seat is not None else started
             if self.light is not None:
                 light_attempted = True
                 self.light.on()
@@ -77,8 +84,8 @@ class Acquisition:
             image = decode(data).rotate(self.rotation, expand=True)
             processed, result.image_quality = clean(image)
             self.preview = processed
-            if result.image_quality['warnings']:
-                raise ImageProblem('Image is too soft. Refocus and capture again.')
+            if any(warning != SOFT_FOCUS_WARNING for warning in result.image_quality['warnings']):
+                raise ImageProblem('Image quality check failed.')
             self._require_seated(result, simulated_seated)
             infer_start = time.perf_counter()
             prediction = self.engine.predict(processed)
@@ -132,6 +139,8 @@ class Acquisition:
         return payload, code
 
     def _require_seated(self, result, simulated_seated):
+        if self.manual_seating:
+            return
         result.syringe_seated = self.read_seat(simulated_seated)
         moved = result.seat_generation is not None and getattr(self.seat, 'generation', None) != result.seat_generation
         if result.syringe_seated is not True or moved:

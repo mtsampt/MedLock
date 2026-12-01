@@ -1,7 +1,7 @@
 """Original Measuring touchscreen presentation, backed by the guided session."""
-from PIL import Image, ImageDraw, ImageOps
+from PIL import Image, ImageDraw
 
-from .touchscreen import font, WIDTH, HEIGHT
+from .touchscreen import font, result_display, symbol_font, TONES, WIDTH, HEIGHT
 
 NAVY, TEAL, PAPER, MUTED = '#20272b', '#2b567c', '#fdfdfd', '#626b70'
 
@@ -22,7 +22,7 @@ def snapshot(session, details=False):
         buttons.append(dict(action='help', label='? Help', x=248, y=6, width=60, height=44))
     if screen == 'ready':
         if state['simulated']:
-            buttons.append(button('seat', 'Unseat (demo)' if state['seated'] else 'Seat (demo)', width=144))
+            buttons.append(button('seat', 'Clear sample' if state['seated'] else 'Use sample', width=144))
         buttons.append(button('capture', 'Check syringe', x=164 if state['simulated'] else 12, width=144 if state['simulated'] else 296))
     elif screen == 'result':
         buttons.extend([button('retry', 'Check again', width=144), button('details', 'Details', x=164, width=144)])
@@ -31,10 +31,11 @@ def snapshot(session, details=False):
     elif screen == 'help':
         buttons.append(button('close_help', 'Back'))
     return dict(state, screen=screen, result=result, buttons=buttons,
+                result_summary=result_display(result)[1] if result else '',
                 gpio=state['hardware_seat'], replay=state['simulated'], guided_screen=state['screen'])
 
 
-def render(state, preview=None):
+def render(state):
     im=Image.new('RGB',(WIDTH,HEIGHT),PAPER)
     d=ImageDraw.Draw(im)
     screen=state['screen']; result=state['result']
@@ -70,44 +71,29 @@ def render(state, preview=None):
         d.rectangle((38,118,42,133),fill=TEAL)
         d.line((77,125,91,125),fill='#73828b',width=2)
         for x in [49,56,63,70]:d.line((x,118,x,122),fill='#73828b')
-        lines('Place syringe in dock.\nKeep the barrel visible.\nHold still.',110,92,size=12,width=198,max_lines=3)
-        seat_text=('Seated (demo)' if state['seated'] else 'Tap Seat to simulate') if not state['gpio'] else 'Seat sensor on capture'
-        lines(seat_text,110,146,size=10,color=MUTED,width=198,max_lines=1)
+        lines('Keep the full barrel visible.\nHold the syringe still.',110,92,size=12,width=198,max_lines=3)
     elif screen=='checking':
         lines('Checking your syringe…',12,65,size=20,bold=True)
         d.arc((14,108,44,138),0,290,fill=TEAL,width=3)
         lines('Keep the syringe still.\nThis may take a few seconds.',54,108,size=13,width=252,max_lines=2)
     elif screen=='help':
         lines('Camera check help',12,58,size=20,bold=True)
-        lines('Seat the syringe with the full barrel visible. Keep it still and use even lighting.',12,93,size=14,max_lines=3)
-        lines('Air check only. Volume not checked.',12,155,size=11,color=MUTED,max_lines=1)
+        lines('Keep the full syringe barrel visible and still. Use even lighting.',12,93,size=14,max_lines=3)
+        lines('The camera check reports visible air.',12,155,size=11,color=MUTED,max_lines=1)
     elif screen=='details':
-        d.rounded_rectangle((12,61,108,153),radius=5,fill='#f1f3f4',outline='#d6dbde')
-        if preview:
-            crop=ImageOps.contain(preview,(90,86))
-            im.paste(crop,(15+(90-crop.width)//2,64+(86-crop.height)//2))
-        lines('Camera check details',118,62,size=13,bold=True,width=190,max_lines=1)
-        volume = 'not checked' if result.get('volume_ml') is None else f"{result['volume_ml']:.2f} mL"
-        lines(f"Inference: {result.get('inference_ms','—')} ms\nTotal: {result.get('elapsed_ms','—')} ms\nVolume: {volume}",118,88,size=12,width=190,max_lines=3)
-        if result.get('state') in {'air_detected','no_air_detected'}:
-            note='Experimental result. Not injection clearance.'
-        else:
-            note=result.get('message','No result available.')
-        lines(note,12,155,size=10,color=MUTED,max_lines=1)
+        lines('Camera check details',12,62,size=13,bold=True,max_lines=1)
+        lines(f"Inference: {result.get('inference_ms','—')} ms\nTotal: {result.get('elapsed_ms','—')} ms",12,88,size=12,max_lines=2)
+        lines(state['result_summary'],12,155,size=10,color=MUTED,max_lines=1)
     else:
-        title,color,background,description={
-            'air_detected':('Air detected','#a56b14','#fff3df','Visible air flagged.\nCorrect and recheck.'),
-            'no_air_detected':('No visible air','#2c774c','#e0f0e8','Volume not checked.\nNot injection clearance.'),
-        }.get(result.get('state'),('Unable to verify','#a56b14','#fff3df','Check seating and focus.\nThen capture again.'))
+        tone, title, description = result_display(result)
+        color, background, symbol = TONES[tone]
         d.rounded_rectangle((12,65,308,148),radius=5,fill=background,outline=color,width=1)
         d.ellipse((23,87,57,121),fill=color)
-        d.text((40,103),'i' if result.get('state')=='no_air_detected' else '!',font=font(22,True),fill='white',anchor='mm')
-        lines(title,67,77,size=18,bold=True,width=230,max_lines=1)
-        lines(description,67,106,size=11,width=230,max_lines=2)
-        lines('Camera check only · volume not verified',12,155,size=10,color=MUTED,max_lines=1)
-    if screen!='help':
-        mode='Photo replay · prototype' if state['replay'] else ('Seat input simulated' if not state['gpio'] else 'Prototype camera check')
-        if screen in {'ready','checking'}:lines(mode,12,164,size=10,color=MUTED,max_lines=1)
+        d.text((40,103),symbol,font=symbol_font(22),fill='white',anchor='mm')
+        lines(title,67,73,size=18,bold=True,width=230,max_lines=2)
+        lines(description,67,122,size=11,width=230,max_lines=1)
+    if state['replay'] and screen in {'ready','checking'}:
+        lines('Photo replay',12,164,size=10,color=MUTED,max_lines=1)
     for b in state['buttons']:
         x,y,w,h=b['x'],b['y'],b['width'],b['height']
         secondary=b['action'] in {'guided','help','seat','retry','back_to_result','close_help'}

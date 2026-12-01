@@ -45,7 +45,7 @@ async function refresh() {
         else button.onclick = () => act(item.action, state)
         buttons.append(button)
       }
-      screen.alt = state.guided_screen === 'result' ? state.result.reason : state.screen === 'checking' ? 'Checking your syringe…' : 'Check your syringe'
+      screen.alt = state.guided_screen === 'result' ? state.result_summary : state.screen === 'checking' ? 'Checking your syringe…' : 'Check your syringe'
       screen.onload = () => {
         if (state.guided_screen !== 'result' || !state.check_id || acknowledged === state.check_id) return
         const checkId = state.check_id
@@ -59,7 +59,7 @@ async function refresh() {
       }
       screen.src = `/api/touch/frame?details=${details ? 1 : 0}&t=${Date.now()}`
       announcement.className = 'sr'
-      announcement.textContent = state.result.reason || screen.alt
+      announcement.textContent = screen.alt
       previous = key
     }
   } catch (error) {

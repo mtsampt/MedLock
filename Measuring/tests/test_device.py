@@ -9,7 +9,7 @@ from PIL import Image
 
 from medlock_device.runtime import Engine, PiCamera, ReplayCamera, Station
 from medlock_device.web import create_app
-from medlock_lab.imaging import ImageProblem
+from medlock_lab.imaging import ImageProblem, SOFT_FOCUS_WARNING
 
 
 class FakeEngine:
@@ -63,6 +63,21 @@ def test_quality_failure_does_not_call_classifier(station,monkeypatch):
     monkeypatch.setattr('medlock_device.acquisition.clean',lambda im:(im,{'warnings':['blur']}))
     station.engine.predict=lambda im: pytest.fail('Do not infer on a rejected image')
     assert station.check(True)[0]['state']=='unable'
+
+def test_soft_focus_crop_is_scored(station, monkeypatch):
+    monkeypatch.setattr('medlock_device.acquisition.clean', lambda im: (im, {'warnings': [SOFT_FOCUS_WARNING]}))
+    result, code = station.check(True)
+    assert code == 200 and result['label'] == 'no_air'
+    assert result['image_quality']['warnings'] == [SOFT_FOCUS_WARNING]
+
+def test_manual_seating_runs_live_air_only_check_without_sensor(station, tmp_path):
+    station.camera.simulated = False
+    live = Station(station.engine, station.camera, tmp_path/'manual.jsonl', manual_seating=True)
+    result, code = live.check()
+    assert code == 200 and result['state'] == 'no_air_detected'
+    assert result['seat_mode'] == 'manual bench seating'
+    assert result['syringe_seated'] is None and result['valid'] is False
+    assert station.check()[0]['state'] == 'unable'
 
 
 def test_seat_moves_during_capture(station):

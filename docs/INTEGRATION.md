@@ -46,6 +46,8 @@ Hardware mode omits --replay and uses --hardware-profile rev0 for the report’s
 
 ## Display modes
 
+For a water-only bench demo with a working CSI camera and manual seating, start the station or LCD bridge with `--manual-seating` and the model's `--bundle`. Seat the syringe by hand before pressing **Check syringe**. This mode reports the air finding and leaves volume unverified.
+
 Browser mode (default): serve React on the local port and run Chromium on an OS-managed graphical display. deploy/kiosk.sh waits for backend readiness; install medlock-kiosk.desktop in the graphical user's autostart directory after confirming the OS display driver. No Chromium sandbox is disabled.
 
 Native SPI mode: install the original ILI9341/Blinka and evdev dependencies and configure the touch kernel overlay as described in TOUCHSCREEN.md. Use the confirmed --display ili9341, --display-cs, --display-dc, --display-reset and --touch-device arguments, plus touch orientation settings. The guided flow renders directly at 320 × 240; Chromium is unnecessary. The same local API remains available. Do not run an OS LCD driver alongside the native LCD owner. Actual panel, bus-sharing and touch operation still need hardware verification. See docs/REPORT_ALIGNMENT.md in the source for the report requirements and docs/HARDWARE_ACCEPTANCE.md for the measured test matrix.

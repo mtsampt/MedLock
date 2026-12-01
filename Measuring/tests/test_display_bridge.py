@@ -109,6 +109,21 @@ def test_knob_redraw_cannot_retarget_old_press_to_new_screen():
     nav.emit('press')
     assert nav.read()[1]['action']=='retry'
 
+def test_knob_redefaults_on_new_question_but_preserves_rotation_on_same_question():
+    from medlock_device.knob_navigation import KnobNavigation
+
+    nav = KnobNavigation()
+    first = {'session_id': 'test', 'revision': 1, 'screen': 'supplies', 'supply_index': 0,
+             'focus_action': 'confirm', 'buttons': [{'action': action} for action in ('back', 'missing', 'confirm')]}
+    nav.sync(first)
+    nav.emit('prev')
+    nav.read()
+    nav.sync(dict(first, revision=2))
+    assert nav.selected == 'missing'
+    nav.sync(dict(first, revision=3, supply_index=1))
+    nav.emit('press')
+    assert nav.read()[1]['action'] == 'confirm'
+
 
 def test_knob_is_default_and_explicit_input_modes_do_not_claim_it():
     assert bridge.parse_args([]).knob

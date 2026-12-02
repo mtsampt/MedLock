@@ -1,0 +1,44 @@
+{
+  "source_zip": "medlock-capture-evaluate-b95b0ba1cf6f448e96a332f9080c6436.zip",
+  "sha256": "a06f5482eafa61268d4af36ab1f70da436bacb2e212abf8f7cb0426c3f417349",
+  "source_session": {
+    "id": "b95b0ba1cf6f448e96a332f9080c6436",
+    "name": "Held-out test \u00b7 60 trials",
+    "syringe": "3mL-01",
+    "dock": "dock-01",
+    "split": "evaluate",
+    "created": "2026-11-30T03:27:17+00:00",
+    "rotation": 90,
+    "source": "pi-camera",
+    "study_slot": "test-short"
+  },
+  "included": 60,
+  "excluded_superseded": 31,
+  "included_soft_focus_overrides": 19,
+  "original_frozen_result": {
+    "model": "v-20261128-094133-9b2b",
+    "score_threshold": 0.5,
+    "trial_count": 60,
+    "visible_air_correct": 54,
+    "demo_passed": 56,
+    "by_condition": {
+      "above": {
+        "air": 9,
+        "no_air": 1
+      },
+      "below": {
+        "air": 8,
+        "no_air": 2
+      },
+      "near": {
+        "air": 10
+      },
+      "none": {
+        "no_air": 27,
+        "air": 3
+      }
+    },
+    "measured_at_least_0_10_ml": 0,
+    "note": "Independent photo scoring for the old frozen model only. Capture honored operator-approved focus overrides."
+  }
+}
